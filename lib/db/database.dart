@@ -34,6 +34,7 @@ class DatabaseHelper {
         await _createMedicines(db);
         await _createSchedules(db);
         await _createRecords(db);
+        await _seedSampleData(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         // 从 v1 升级：补建计划表与打卡记录表
@@ -97,6 +98,52 @@ class DatabaseHelper {
         UNIQUE(medicine_id, time_slot, plan_date)
       )
     ''');
+  }
+
+  /// 首次安装时写入两条示例药品，方便打开应用即可看到今日安排与统计效果。
+  Future<void> _seedSampleData(Database db) async {
+    final now = DateTime.now().toIso8601String();
+    final samples = [
+      {
+        'name': '维生素C片',
+        'generic_name': '维生素C',
+        'dosage_form': '片剂',
+        'spec': '0.1g',
+        'dose': '1片',
+        'frequency': '每日1次',
+        'stock': 60,
+        'expiry_date': '2027-12-31',
+        'note': '饭后服用',
+        'advice': '',
+        'created_at': now,
+        'slots': ['morning'],
+      },
+      {
+        'name': '布洛芬缓释胶囊',
+        'generic_name': '布洛芬',
+        'dosage_form': '胶囊',
+        'spec': '0.3g',
+        'dose': '1粒',
+        'frequency': '每日2次',
+        'stock': 24,
+        'expiry_date': '2027-12-31',
+        'note': '发热或疼痛时遵医嘱服用',
+        'advice': '',
+        'created_at': now,
+        'slots': ['morning', 'evening'],
+      },
+    ];
+
+    for (final sample in samples) {
+      final slots = (sample.remove('slots') as List).cast<String>();
+      final medicineId = await db.insert('medicines', sample);
+      for (final slot in slots) {
+        await db.insert('schedules', {
+          'medicine_id': medicineId,
+          'time_slot': slot,
+        });
+      }
+    }
   }
 
   // ---------- 药品档案 ----------
@@ -176,7 +223,8 @@ class DatabaseHelper {
   }
 
   /// 查询某一天的全部打卡记录
-  Future<List<Record>> getRecordsForDate(String planDate) async {    final db = await database;
+  Future<List<Record>> getRecordsForDate(String planDate) async {
+    final db = await database;
     final rows = await db.query(
       'records',
       where: 'plan_date = ?',

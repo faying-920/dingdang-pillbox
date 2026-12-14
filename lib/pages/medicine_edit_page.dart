@@ -349,7 +349,7 @@ class _MedicineEditPageState extends State<MedicineEditPage> {
             Row(children: [
               Expanded(
                 child: DropdownButtonFormField<String>(
-                  value: _dosageForm,
+                  initialValue: _dosageForm,
                   decoration: const InputDecoration(
                     labelText: '剂型',
                     border: OutlineInputBorder(),
@@ -387,7 +387,7 @@ class _MedicineEditPageState extends State<MedicineEditPage> {
               const SizedBox(width: 14),
               Expanded(
                 child: DropdownButtonFormField<String>(
-                  value: _frequency,
+                  initialValue: _frequency,
                   decoration: const InputDecoration(
                     labelText: '频次',
                     border: OutlineInputBorder(),
