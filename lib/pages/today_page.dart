@@ -104,10 +104,27 @@ class _TodayPageState extends State<TodayPage> {
 
   /// 播报当前这条用药安排，方便老人听清药名和剂量。
   Future<void> _speak(_TodayItem item) async {
+    final available = await TtsService.instance.isChineseAvailable();
+    if (!available) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('本机暂无中文语音播报，可查看文字说明'),
+            action: SnackBarAction(
+              label: '去设置',
+              onPressed: () => TtsService.instance.openTtsSettings(),
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     final med = item.medicine;
     final dose = med.dose.isEmpty ? '' : '，${med.dose}';
+    final slot = TimeSlots.labelOf(item.slot);
     await TtsService.instance
-        .speak('该吃 ${med.name}$dose，${TimeSlots.labelOf(item.slot)}');
+        .speak('小白提醒你，该吃 ${med.name}$dose，${slot}了');
   }
 
   @override
