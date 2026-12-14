@@ -29,7 +29,7 @@ class DatabaseHelper {
 
     return openDatabase(
       path,
-      version: 2,
+      version: 3,
       onCreate: (db, version) async {
         await _createMedicines(db);
         await _createSchedules(db);
@@ -46,6 +46,11 @@ class DatabaseHelper {
             SELECT id, 'morning' FROM medicines
             WHERE id NOT IN (SELECT medicine_id FROM schedules)
           ''');
+        }
+        // 从 v2 升级：medicines 表补 AI 用药提示列
+        if (oldVersion < 3) {
+          await db.execute(
+              'ALTER TABLE medicines ADD COLUMN advice TEXT');
         }
       },
     );
@@ -64,6 +69,7 @@ class DatabaseHelper {
         stock INTEGER,
         expiry_date TEXT,
         note TEXT,
+        advice TEXT,
         created_at TEXT
       )
     ''');
@@ -162,9 +168,15 @@ class DatabaseHelper {
 
   // ---------- 打卡记录 ----------
 
-  /// 查询某一天的全部打卡记录
-  Future<List<Record>> getRecordsForDate(String planDate) async {
+  /// 查询全部历史打卡记录（用于依从率统计）。
+  Future<List<Record>> getAllRecords() async {
     final db = await database;
+    final rows = await db.query('records', orderBy: 'plan_date DESC');
+    return rows.map((row) => Record.fromMap(row)).toList();
+  }
+
+  /// 查询某一天的全部打卡记录
+  Future<List<Record>> getRecordsForDate(String planDate) async {    final db = await database;
     final rows = await db.query(
       'records',
       where: 'plan_date = ?',

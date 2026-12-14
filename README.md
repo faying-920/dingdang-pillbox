@@ -14,12 +14,15 @@
 - **用药计划**：每种药可勾选 早上 / 中午 / 晚上 / 睡前 多个时段。
 - **今日服药页**：按时段顺序列出今日待服药，显示小白提醒语；点「已服用」打卡，顶部显示今日进度（已吃 x/y）。
 - **异常处理**：数据库读取、保存、打卡、删除失败时给出提示并保留页面；表单校验药品名称必填、时段必选、余量仅数字。
+- **AI 拍照识别**：表单页支持拍照或从相册选图，调用多模态视觉模型识别药盒/药板，自动回填药名、通用名、剂型、规格、单次剂量、频次等；识别失败、网络不通或未配置 Key 时给出兜底提示，可手动填写。
 - **统一界面**：浅色小动物线稿背景，小白形象与统一话术。
 
 ## 技术栈
 
 - Flutter / Dart
 - sqflite、path（本地 SQLite 数据库）
+- image_picker（拍照 / 相册选图）、http（调用云端视觉模型）
+- 阿里云百炼 Qwen-VL 视觉理解模型（识别药品信息，接口与 Key 在 `lib/config/app_config.dart` 配置）
 
 ## 数据库表（共 3 张）
 
@@ -35,13 +38,16 @@
 lib/
 ├── main.dart                  # 应用入口与主题
 ├── character.dart            # 小白角色设定与统一话术
+├── config/app_config.dart     # 外部服务配置（视觉模型地址、模型名、API Key）
 ├── constants/time_slots.dart  # 服药时段常量（标签、默认时间、排序）
 ├── db/database.dart           # SQLite 单例与增删改查、升级迁移
 ├── models/                    # Medicine / Schedule / Record 数据模型
+├── services/
+│   └── medicine_recognition_service.dart # 视觉识别调用、JSON 解析与异常兜底
 ├── pages/
 │   ├── main_shell.dart        # 底部导航框架
 │   ├── medicine_list_page.dart# 药品列表
-│   ├── medicine_edit_page.dart# 新增 / 编辑药品表单
+│   ├── medicine_edit_page.dart# 新增 / 编辑药品表单（含拍照识别入口）
 │   └── today_page.dart        # 今日服药与打卡
 └── widgets/app_background.dart# 全局背景组件
 ```
@@ -56,8 +62,11 @@ flutter build apk --release # 打包 release APK
 
 ## 后续迭代规划
 
-- 拍照识别药品信息
 - 语音录入药品
 - 本地定时通知提醒
 - 老人模式与语音播报
 - 依从率统计页
+
+## 识别服务配置说明
+
+拍照识别依赖云端视觉模型。在 `lib/config/app_config.dart` 中填入百炼 API Key（`vlApiKey`）即可启用；留空时应用不会崩溃，识别按钮会提示先手动填写，不影响药品的手动录入与本地存储。

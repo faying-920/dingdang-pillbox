@@ -4,6 +4,8 @@ import '../character.dart';
 import '../constants/time_slots.dart';
 import '../db/database.dart';
 import '../models/medicine.dart';
+import '../services/preference_service.dart';
+import '../services/tts_service.dart';
 import '../widgets/app_background.dart';
 
 /// 今日页的一条待办：某种药在某个时段
@@ -100,6 +102,14 @@ class _TodayPageState extends State<TodayPage> {
     }
   }
 
+  /// 播报当前这条用药安排，方便老人听清药名和剂量。
+  Future<void> _speak(_TodayItem item) async {
+    final med = item.medicine;
+    final dose = med.dose.isEmpty ? '' : '，${med.dose}';
+    await TtsService.instance
+        .speak('该吃 ${med.name}$dose，${TimeSlots.labelOf(item.slot)}');
+  }
+
   @override
   Widget build(BuildContext context) {
     final takenCount = _items.where((e) => e.taken).length;
@@ -108,6 +118,17 @@ class _TodayPageState extends State<TodayPage> {
       appBar: AppBar(
         title: const Text('今日服药'),
         centerTitle: true,
+        actions: [
+          ValueListenableBuilder<bool>(
+            valueListenable: PreferenceService.instance.largeFont,
+            builder: (context, large, _) => IconButton(
+              icon: Icon(large ? Icons.text_decrease : Icons.text_increase),
+              tooltip: large ? '退出大字模式' : '大字模式',
+              onPressed: () =>
+                  PreferenceService.instance.setLargeFont(!large),
+            ),
+          ),
+        ],
       ),
       body: AppBackground(
         child: _loading
@@ -240,6 +261,11 @@ class _TodayPageState extends State<TodayPage> {
               ),
             ),
             const SizedBox(width: 8),
+            IconButton(
+              icon: const Icon(Icons.volume_up_outlined),
+              tooltip: '语音播报',
+              onPressed: () => _speak(item),
+            ),
             item.taken
                 ? Column(
                     children: [

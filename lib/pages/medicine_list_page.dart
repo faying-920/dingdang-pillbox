@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../character.dart';
 import '../db/database.dart';
 import '../models/medicine.dart';
+import '../services/notification_service.dart';
+import '../services/preference_service.dart';
 import '../widgets/app_background.dart';
 import 'medicine_edit_page.dart';
 
@@ -77,6 +79,10 @@ class _MedicineListPageState extends State<MedicineListPage> {
     if (ok == true) {
       try {
         await _db.deleteMedicine(medicine.id!);
+        // 取消该药的本机提醒通知，失败不阻断删除。
+        try {
+          await NotificationService.instance.cancelMedicine(medicine.id!);
+        } catch (_) {}
         if (mounted) {
           ScaffoldMessenger.of(context)
               .showSnackBar(SnackBar(content: Text('已删除「${medicine.name}」')));
@@ -97,6 +103,17 @@ class _MedicineListPageState extends State<MedicineListPage> {
       appBar: AppBar(
         title: const Text('叮当药匣 · 我的药品'),
         centerTitle: true,
+        actions: [
+          ValueListenableBuilder<bool>(
+            valueListenable: PreferenceService.instance.largeFont,
+            builder: (context, large, _) => IconButton(
+              icon: Icon(large ? Icons.text_decrease : Icons.text_increase),
+              tooltip: large ? '退出大字模式' : '大字模式',
+              onPressed: () =>
+                  PreferenceService.instance.setLargeFont(!large),
+            ),
+          ),
+        ],
       ),
       body: AppBackground(
         child: _loading

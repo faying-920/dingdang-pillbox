@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
 import 'medicine_list_page.dart';
+import 'stats_page.dart';
 import 'today_page.dart';
 
-/// 应用主框架：底部两个页签 —— 今日服药 / 我的药品。
+/// 应用主框架：底部三个页签 —— 今日服药 / 我的药品 / 服药统计。
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
 
@@ -17,6 +18,7 @@ class _MainShellState extends State<MainShell> {
   final _pages = const [
     TodayPage(),
     MedicineListPage(),
+    StatsPage(),
   ];
 
   @override
@@ -39,6 +41,11 @@ class _MainShellState extends State<MainShell> {
             icon: Icon(Icons.medication_outlined),
             selectedIcon: Icon(Icons.medication),
             label: '我的药品',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.insights_outlined),
+            selectedIcon: Icon(Icons.insights),
+            label: '服药统计',
           ),
         ],
       ),

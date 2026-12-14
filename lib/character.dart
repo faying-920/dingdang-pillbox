@@ -23,6 +23,16 @@ class Character {
   /// 拍照识别结果待确认
   static const String recognizeResult = '小白认出了这盒药，你核对一下对不对';
 
+  /// 识别进行中
+  static const String recognizeProcessing = '小白正在辨认这盒药…';
+
+  /// 识别入口按钮
+  static const String recognizeCamera = '拍照识别';
+  static const String recognizeAlbum = '相册选图';
+
+  /// 识别结果缺药名
+  static const String recognizeIncomplete = '认出的信息不完整，麻烦补充药名后再保存';
+
   /// 今日页：按时段问候
   static String greeting(int hour) {
     if (hour < 11) return '早上好';

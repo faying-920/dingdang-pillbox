@@ -10,6 +10,7 @@ class Medicine {
   final int? stock; // 剩余数量
   final String expiryDate; // 有效期 yyyy-MM-dd
   final String note; // 备注
+  final String advice; // AI 生成的用药提示（注意事项/禁忌/风险），落库保存
   final String createdAt; // 录入时间
 
   const Medicine({
@@ -23,6 +24,7 @@ class Medicine {
     this.stock,
     this.expiryDate = '',
     this.note = '',
+    this.advice = '',
     required this.createdAt,
   });
 
@@ -39,6 +41,7 @@ class Medicine {
       stock: map['stock'] as int?,
       expiryDate: map['expiry_date'] as String? ?? '',
       note: map['note'] as String? ?? '',
+      advice: map['advice'] as String? ?? '',
       createdAt: map['created_at'] as String? ?? '',
     );
   }
@@ -56,6 +59,7 @@ class Medicine {
       'stock': stock,
       'expiry_date': expiryDate,
       'note': note,
+      'advice': advice,
       'created_at': createdAt,
     };
   }
@@ -72,6 +76,7 @@ class Medicine {
     int? stock,
     String? expiryDate,
     String? note,
+    String? advice,
     String? createdAt,
   }) {
     return Medicine(
@@ -85,6 +90,7 @@ class Medicine {
       stock: stock ?? this.stock,
       expiryDate: expiryDate ?? this.expiryDate,
       note: note ?? this.note,
+      advice: advice ?? this.advice,
       createdAt: createdAt ?? this.createdAt,
     );
   }
