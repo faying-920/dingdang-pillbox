@@ -5,18 +5,19 @@ import '../constants/time_slots.dart';
 import '../db/database.dart';
 import '../models/medicine.dart';
 import '../services/preference_service.dart';
-import '../services/tts_service.dart';
 import '../widgets/app_background.dart';
 
-/// 今日页的一条待办：某种药在某个时段
+/// 今日页的一条待办：某种药在某个时段、具体时间
 class _TodayItem {
   final Medicine medicine;
   final String slot;
+  final String timeText;
   final bool taken;
 
   const _TodayItem({
     required this.medicine,
     required this.slot,
+    required this.timeText,
     required this.taken,
   });
 }
@@ -63,11 +64,18 @@ class _TodayPageState extends State<TodayPage> {
         final med = medById[s.medicineId];
         if (med == null) continue;
         final taken = takenKeys.contains('${s.medicineId}-${s.timeSlot}');
-        items.add(_TodayItem(medicine: med, slot: s.timeSlot, taken: taken));
+        items.add(_TodayItem(
+          medicine: med,
+          slot: s.timeSlot,
+          timeText: s.timeText.isEmpty ? TimeSlots.timeOf(s.timeSlot) : s.timeText,
+          taken: taken,
+        ));
       }
 
-      items.sort((a, b) =>
-          TimeSlots.orderOf(a.slot).compareTo(TimeSlots.orderOf(b.slot)));
+      items.sort((a, b) {
+        final bySlot = TimeSlots.orderOf(a.slot).compareTo(TimeSlots.orderOf(b.slot));
+        return bySlot != 0 ? bySlot : a.timeText.compareTo(b.timeText);
+      });
 
       if (mounted) {
         setState(() {
@@ -100,31 +108,6 @@ class _TodayPageState extends State<TodayPage> {
             .showSnackBar(SnackBar(content: Text(Character.markFailed)));
       }
     }
-  }
-
-  /// 播报当前这条用药安排，方便老人听清药名和剂量。
-  Future<void> _speak(_TodayItem item) async {
-    final available = await TtsService.instance.isChineseAvailable();
-    if (!available) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('本机暂无中文语音播报，可查看文字说明'),
-            action: SnackBarAction(
-              label: '去设置',
-              onPressed: () => TtsService.instance.openTtsSettings(),
-            ),
-          ),
-        );
-      }
-      return;
-    }
-
-    final med = item.medicine;
-    final dose = med.dose.isEmpty ? '' : '，${med.dose}';
-    final slot = TimeSlots.labelOf(item.slot);
-    await TtsService.instance
-        .speak('小白提醒你，该吃 ${med.name}$dose，${slot}了');
   }
 
   @override
@@ -268,21 +251,34 @@ class _TodayPageState extends State<TodayPage> {
                           fontWeight: FontWeight.w600, fontSize: 16)),
                   const SizedBox(height: 4),
                   Text(
-                    '${TimeSlots.labelOf(item.slot)} · ${TimeSlots.timeOf(item.slot)}$dosePart',
+                    '${TimeSlots.labelOf(item.slot)} · ${item.timeText}$dosePart',
                     style: TextStyle(color: Colors.grey[600], fontSize: 13),
                   ),
                   const SizedBox(height: 4),
                   Text(remind,
                       style: TextStyle(color: Colors.grey[500], fontSize: 12)),
+                  if (med.note.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.medical_information_outlined,
+                            size: 14, color: Colors.grey[500]),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            med.note,
+                            style: TextStyle(
+                                color: Colors.grey[600], fontSize: 12),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),
             const SizedBox(width: 8),
-            IconButton(
-              icon: const Icon(Icons.volume_up_outlined),
-              tooltip: '语音播报',
-              onPressed: () => _speak(item),
-            ),
             item.taken
                 ? Column(
                     children: [

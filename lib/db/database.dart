@@ -29,7 +29,7 @@ class DatabaseHelper {
 
     return openDatabase(
       path,
-      version: 3,
+      version: 4,
       onCreate: (db, version) async {
         await _createMedicines(db);
         await _createSchedules(db);
@@ -52,6 +52,21 @@ class DatabaseHelper {
         if (oldVersion < 3) {
           await db.execute(
               'ALTER TABLE medicines ADD COLUMN advice TEXT');
+        }
+        // 从 v3 升级：计划表补具体提醒时间列，并按时段默认时间回填。
+        if (oldVersion < 4) {
+          await db.execute(
+              'ALTER TABLE schedules ADD COLUMN time_text TEXT');
+          await db.execute('''
+            UPDATE schedules SET time_text = CASE time_slot
+              WHEN 'morning' THEN '08:00'
+              WHEN 'noon' THEN '12:00'
+              WHEN 'evening' THEN '18:00'
+              WHEN 'bedtime' THEN '21:00'
+              ELSE '08:00'
+            END
+            WHERE time_text IS NULL OR time_text = ''
+          ''');
         }
       },
     );
@@ -81,7 +96,8 @@ class DatabaseHelper {
       CREATE TABLE schedules (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         medicine_id INTEGER NOT NULL,
-        time_slot TEXT NOT NULL
+        time_slot TEXT NOT NULL,
+        time_text TEXT NOT NULL DEFAULT '08:00'
       )
     ''');
   }
@@ -116,7 +132,9 @@ class DatabaseHelper {
         'note': '饭后服用',
         'advice': '',
         'created_at': now,
-        'slots': ['morning'],
+        'slots': [
+          {'slot': 'morning', 'time': '08:00'},
+        ],
       },
       {
         'name': '布洛芬缓释胶囊',
@@ -130,17 +148,22 @@ class DatabaseHelper {
         'note': '发热或疼痛时遵医嘱服用',
         'advice': '',
         'created_at': now,
-        'slots': ['morning', 'evening'],
+        'slots': [
+          {'slot': 'morning', 'time': '08:00'},
+          {'slot': 'evening', 'time': '18:00'},
+        ],
       },
     ];
 
     for (final sample in samples) {
-      final slots = (sample.remove('slots') as List).cast<String>();
+      final entries = (sample.remove('slots') as List)
+          .cast<Map<String, dynamic>>();
       final medicineId = await db.insert('medicines', sample);
-      for (final slot in slots) {
+      for (final entry in entries) {
         await db.insert('schedules', {
           'medicine_id': medicineId,
-          'time_slot': slot,
+          'time_slot': entry['slot'],
+          'time_text': entry['time'],
         });
       }
     }
@@ -189,26 +212,27 @@ class DatabaseHelper {
     return rows.map((row) => Schedule.fromMap(row)).toList();
   }
 
-  /// 查询某种药已选的时段 key 列表
-  Future<List<String>> getSlotsForMedicine(int medicineId) async {
+  /// 查询某种药已选的计划列表（时段 + 具体提醒时间）
+  Future<List<Schedule>> getSchedulesForMedicine(int medicineId) async {
     final db = await database;
     final rows = await db.query(
       'schedules',
       where: 'medicine_id = ?',
       whereArgs: [medicineId],
     );
-    return rows.map((r) => r['time_slot'] as String? ?? '').toList();
+    return rows.map((r) => Schedule.fromMap(r)).toList();
   }
 
-  /// 覆盖更新某种药的计划时段：先清空旧计划，再写入新选择。
-  Future<void> replaceSchedules(int medicineId, List<String> slots) async {
+  /// 覆盖更新某种药的计划：先清空旧计划，再写入新选择（含提醒时分）。
+  Future<void> replaceSchedules(int medicineId, List<Schedule> entries) async {
     final db = await database;
     await db.delete('schedules',
         where: 'medicine_id = ?', whereArgs: [medicineId]);
-    for (final slot in slots) {
+    for (final entry in entries) {
       await db.insert('schedules', {
         'medicine_id': medicineId,
-        'time_slot': slot,
+        'time_slot': entry.timeSlot,
+        'time_text': entry.timeText,
       });
     }
   }

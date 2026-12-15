@@ -6,6 +6,7 @@ import '../character.dart';
 import '../constants/time_slots.dart';
 import '../db/database.dart';
 import '../models/medicine.dart';
+import '../models/schedule.dart';
 import '../services/medicine_advice_service.dart';
 import '../services/medicine_recognition_service.dart';
 import '../services/notification_service.dart';
@@ -35,7 +36,8 @@ class _MedicineEditPageState extends State<MedicineEditPage> {
   String _dosageForm = '片剂';
   String _frequency = '每日2次';
   String _expiryDate = '';
-  final Set<String> _selectedSlots = {};
+  /// 已选时段 → 提醒时间 HH:mm
+  final Map<String, String> _slotTimes = {};
   bool _recognizing = false;
   bool _advicing = false;
   String _advice = '';
@@ -67,11 +69,19 @@ class _MedicineEditPageState extends State<MedicineEditPage> {
   Future<void> _loadSlots() async {
     final m = widget.medicine;
     if (m?.id != null) {
-      final slots = await DatabaseHelper.instance.getSlotsForMedicine(m!.id!);
-      if (mounted) setState(() => _selectedSlots.addAll(slots));
+      final schedules =
+          await DatabaseHelper.instance.getSchedulesForMedicine(m!.id!);
+      if (mounted) {
+        setState(() {
+          _slotTimes.addEntries(schedules.map((s) =>
+              MapEntry(s.timeSlot, s.timeText.isEmpty ? TimeSlots.timeOf(s.timeSlot) : s.timeText)));
+        });
+      }
     } else {
-      // 新增时默认选中早上
-      if (mounted) setState(() => _selectedSlots.add(TimeSlots.morning));
+      // 新增时默认选中早上 08:00
+      if (mounted) {
+        setState(() => _slotTimes[TimeSlots.morning] = TimeSlots.defaultTimes[TimeSlots.morning]!);
+      }
     }
   }
 
@@ -207,7 +217,7 @@ class _MedicineEditPageState extends State<MedicineEditPage> {
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
 
-    if (_selectedSlots.isEmpty) {
+    if (_slotTimes.isEmpty) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('请至少选择一个服用时段')),
@@ -233,6 +243,10 @@ class _MedicineEditPageState extends State<MedicineEditPage> {
       createdAt: widget.medicine?.createdAt ?? DateTime.now().toIso8601String(),
     );
 
+    final entries = _slotTimes.entries
+        .map((e) => Schedule(medicineId: 0, timeSlot: e.key, timeText: e.value))
+        .toList();
+
     try {
       final db = DatabaseHelper.instance;
       final int mid;
@@ -243,13 +257,12 @@ class _MedicineEditPageState extends State<MedicineEditPage> {
         mid = await db.insertMedicine(medicine);
       }
 
-      await db.replaceSchedules(mid, _selectedSlots.toList());
+      await db.replaceSchedules(mid, entries);
 
       // 按新计划重建本机到点提醒；通知失败不阻断药品保存。
       try {
         final saved = medicine.copyWith(id: mid);
-        await NotificationService.instance
-            .scheduleMedicine(saved, _selectedSlots.toList());
+        await NotificationService.instance.scheduleMedicine(saved, entries);
       } catch (_) {}
 
       if (mounted) Navigator.of(context).pop(true);
@@ -406,23 +419,33 @@ class _MedicineEditPageState extends State<MedicineEditPage> {
                   style: TextStyle(color: Colors.grey[700])),
             ),
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              children: TimeSlots.all.map((slot) {
-                final selected = _selectedSlots.contains(slot);
-                return ChoiceChip(
-                  label: Text(TimeSlots.labelOf(slot)),
-                  selected: selected,
-                  onSelected: (v) => setState(() {
-                    if (v) {
-                      _selectedSlots.add(slot);
-                    } else {
-                      _selectedSlots.remove(slot);
-                    }
-                  }),
-                );
-              }).toList(),
-            ),
+            ...TimeSlots.all.map((slot) {
+              final selected = _slotTimes.containsKey(slot);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  children: [
+                    ChoiceChip(
+                      label: Text(TimeSlots.labelOf(slot)),
+                      selected: selected,
+                      onSelected: (v) => setState(() {
+                        if (v) {
+                          _slotTimes[slot] = TimeSlots.timeOf(slot);
+                        } else {
+                          _slotTimes.remove(slot);
+                        }
+                      }),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      selected ? TimeSlots.timeOf(slot) : '未选择',
+                      style: TextStyle(
+                          color: selected ? Colors.grey[700] : Colors.grey[400]),
+                    ),
+                  ],
+                ),
+              );
+            }),
             const SizedBox(height: 14),
             Row(children: [
               Expanded(
@@ -520,8 +543,8 @@ class _MedicineEditPageState extends State<MedicineEditPage> {
               controller: _noteCtrl,
               maxLines: 3,
               decoration: const InputDecoration(
-                labelText: '备注',
-                hintText: '饭后服用、医嘱提示等（选填）',
+                labelText: '医嘱 / 注意事项',
+                hintText: '饭前或饭后、禁忌、需要错开服用等（选填）',
                 border: OutlineInputBorder(),
               ),
             ),

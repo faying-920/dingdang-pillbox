@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../character.dart';
 import '../db/database.dart';
 import '../models/medicine.dart';
+import '../services/medicine_interaction_service.dart';
 import '../services/notification_service.dart';
 import '../services/preference_service.dart';
 import '../widgets/app_background.dart';
@@ -21,6 +22,11 @@ class _MedicineListPageState extends State<MedicineListPage> {
   List<Medicine> _medicines = [];
   bool _loading = true;
   bool _error = false;
+
+  // AI 多药搭配检查状态
+  bool _checking = false;
+  String? _checkResult;
+  String? _checkError;
 
   @override
   void initState() {
@@ -97,6 +103,26 @@ class _MedicineListPageState extends State<MedicineListPage> {
     }
   }
 
+  Future<void> _runInteraction() async {
+    if (_checking) return;
+    setState(() {
+      _checking = true;
+      _checkError = null;
+    });
+    try {
+      final result = await MedicineInteractionService.instance.check(_medicines);
+      if (mounted) setState(() => _checkResult = result);
+    } on InteractionException catch (e) {
+      if (mounted) setState(() => _checkError = e.message);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _checkError = '搭配检查失败，请稍后再试');
+      }
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -122,12 +148,17 @@ class _MedicineListPageState extends State<MedicineListPage> {
                 ? _buildErrorState()
                 : _medicines.isEmpty
                     ? _buildEmptyState()
-                    : ListView.separated(
+                    : ListView(
                     padding: const EdgeInsets.all(16),
-                    itemCount: _medicines.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 12),
-                    itemBuilder: (context, index) =>
-                        _buildMedicineCard(_medicines[index]),
+                    children: [
+                      _buildInteractionCard(),
+                      const SizedBox(height: 12),
+                      ..._medicines
+                          .map((m) => Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: _buildMedicineCard(m),
+                              )),
+                    ],
                   ),
       ),
       floatingActionButton: FloatingActionButton.extended(
@@ -179,6 +210,79 @@ class _MedicineListPageState extends State<MedicineListPage> {
     );
   }
 
+  Widget _buildInteractionCard() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            const Icon(Icons.health_and_safety_outlined,
+                color: Color(0xFF5B8DD9)),
+            const SizedBox(width: 8),
+            Text('AI 多药搭配检查',
+                style: TextStyle(
+                    fontWeight: FontWeight.w600, color: Colors.grey[800])),
+          ]),
+          const SizedBox(height: 6),
+          Text('核对多种药之间是否有重复成分、相互作用或同服风险。',
+              style: TextStyle(color: Colors.grey[600], fontSize: 13)),
+          const SizedBox(height: 10),
+          if (_checking)
+            Row(children: [
+              const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 10),
+              Text('小白正在核对用药搭配…',
+                  style: TextStyle(color: Colors.grey[600])),
+            ])
+          else
+            OutlinedButton.icon(
+              onPressed: _runInteraction,
+              icon: Icon(_checkResult == null
+                  ? Icons.health_and_safety_outlined
+                  : Icons.refresh),
+              label: Text(_checkResult == null ? '开始检查' : '重新检查'),
+            ),
+          if (_checkError != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFDECEA),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(_checkError!,
+                  style: const TextStyle(color: Color(0xFFB23A3A), fontSize: 13)),
+            ),
+          ],
+          if (_checkResult != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF2F6FC),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(_checkResult!,
+                  style: const TextStyle(height: 1.5, fontSize: 14)),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildMedicineCard(Medicine m) {
     final subtitleParts = <String>[
       if (m.dosageForm.isNotEmpty) m.dosageForm,
@@ -203,6 +307,11 @@ class _MedicineListPageState extends State<MedicineListPage> {
             if (m.genericName.isNotEmpty) Text('通用名：${m.genericName}'),
             if (subtitleParts.isNotEmpty) Text(subtitleParts.join(' · ')),
             if (planParts.isNotEmpty) Text(planParts.join('，')),
+            if (m.note.isNotEmpty)
+              Text(
+                '医嘱：${m.note}',
+                style: const TextStyle(color: Color(0xFF8A6D3B), fontSize: 12),
+              ),
             Text(
               [
                 if (m.stock != null) '剩余 ${m.stock} 份',

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../constants/time_slots.dart';
 import '../db/database.dart';
 import '../services/adherence_summary_service.dart';
 import '../services/preference_service.dart';
@@ -53,10 +54,44 @@ class _StatsPageState extends State<StatsPage> {
       final records = await _db.getAllRecords();
       final recent = _last7Days().toSet();
 
-      final taken = records
-          .where((r) => r.status == 'taken' && recent.contains(r.planDate))
+      final now = DateTime.now();
+      String two(int n) => n.toString().padLeft(2, '0');
+      final todayKey = '${now.year}-${two(now.month)}-${two(now.day)}';
+      final nowMin = now.hour * 60 + now.minute;
+
+      int toMin(String timeText, String slot) {
+        final t =
+            timeText.trim().isNotEmpty ? timeText : TimeSlots.timeOf(slot);
+        final p = t.split(':');
+        if (p.length != 2) return 0;
+        return (int.tryParse(p[0]) ?? 0) * 60 +
+            (int.tryParse(p[1]) ?? 0);
+      }
+
+      // 今天只统计已到点（提醒时间不晚于当前时间）的计划；未到点的不计入应服/漏服。
+      final todayDueCount = schedules
+          .where((s) => toMin(s.timeText, s.timeSlot) <= nowMin)
           .length;
-      final expected = schedules.length * 7;
+
+      final takenRecords = records
+          .where((r) => r.status == 'taken' && recent.contains(r.planDate))
+          .toList();
+      final takenByDay = <String, int>{};
+      for (final r in takenRecords) {
+        takenByDay[r.planDate] = (takenByDay[r.planDate] ?? 0) + 1;
+      }
+
+      int expected = 0;
+      int taken = 0;
+      takenByDay.forEach((day, cnt) {
+        taken += cnt;
+        expected += day == todayKey ? todayDueCount : schedules.length;
+      });
+      // 今天即使还没打卡，已到点的计划也纳入应服统计。
+      if (!takenByDay.containsKey(todayKey)) {
+        expected += todayDueCount;
+      }
+
       final missed = math.max(0, expected - taken);
       final rate = expected > 0 ? taken / expected : 0.0;
 
@@ -291,10 +326,10 @@ class _StatsPageState extends State<StatsPage> {
         children: [
           const Icon(Icons.insights_outlined, size: 48, color: Colors.grey),
           const SizedBox(height: 16),
-          Text('还没有可统计的用药安排',
+          Text('近 7 天还没有打卡记录',
               style: TextStyle(fontSize: 16, color: Colors.grey[700])),
           const SizedBox(height: 8),
-          Text('先在「今日服药」或「我的药品」里添加药品',
+          Text('完成几次服药打卡后，这里会生成依从率统计',
               style: const TextStyle(color: Colors.grey, fontSize: 14)),
         ],
       ),

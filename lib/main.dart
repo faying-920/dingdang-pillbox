@@ -1,13 +1,32 @@
 import 'package:flutter/material.dart';
 
+import 'db/database.dart';
+import 'models/schedule.dart';
 import 'pages/main_shell.dart';
 import 'services/notification_service.dart';
 import 'services/preference_service.dart';
+
+/// 启动时按数据库现有计划重建本机通知，避免新装/重启后提醒丢失。
+Future<void> _rescheduleReminders() async {
+  try {
+    final db = DatabaseHelper.instance;
+    final medicines = await db.getAllMedicines();
+    final schedules = await db.getAllSchedules();
+    final byMedicine = <int, List<Schedule>>{};
+    for (final s in schedules) {
+      byMedicine.putIfAbsent(s.medicineId, () => []).add(s);
+    }
+    await NotificationService.instance.rescheduleAll(medicines, byMedicine);
+  } catch (_) {
+    // 通知重建失败不影响应用启动。
+  }
+}
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await PreferenceService.instance.load();
   await NotificationService.instance.init();
+  await _rescheduleReminders();
   runApp(const DingdangApp());
 }
 

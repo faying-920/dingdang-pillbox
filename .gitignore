@@ -53,3 +53,4 @@ app.*.map.json
 **/app-release.apk
 **/app-debug.apk
 .flutter-plugins
+build_log.txt
