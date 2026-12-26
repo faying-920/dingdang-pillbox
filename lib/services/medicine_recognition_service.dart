@@ -70,7 +70,8 @@ class MedicineRecognitionService {
 - dose：单次剂量，如 1片、5ml
 - frequency：用药频次，只能从「每日1次、每日2次、每日3次、每日4次、隔日1次、遵医嘱」中选一个，判断不了就留空
 - note：用法或注意事项，如饭后服用；没有就留空
-照片里看不清的字段一律返回空字符串。''';
+照片里看不清的字段一律返回空字符串。
+如果照片里根本没有药品（比如风景、人脸、杂物），直接返回 {}。''';
 
   /// 传入图片字节，返回识别结果。失败时抛出 [RecognitionException]。
   Future<RecognizedMedicine> recognize(Uint8List imageBytes) async {
@@ -151,9 +152,15 @@ class MedicineRecognitionService {
 
     final json = _extractJsonObject(content);
     if (json == null) {
-      throw RecognitionException('没认出这盒药，请手动填写');
+      throw RecognitionException('没认出这盒药，请换一张清晰的照片，或手动填写');
     }
-    return RecognizedMedicine.fromJson(json);
+
+    final recognized = RecognizedMedicine.fromJson(json);
+    // 模型对非药品图片常返回字段全空的 JSON，这种情况不能当成功处理
+    if (!recognized.hasName) {
+      throw RecognitionException('没认出这盒药，请换一张清晰的照片，或手动填写');
+    }
+    return recognized;
   }
 
   /// 模型有时会用 ```json 包裹或夹带说明，这里截取第一个 { 到最后一个 }。
