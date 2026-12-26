@@ -16,7 +16,7 @@ class StatsPage extends StatefulWidget {
   State<StatsPage> createState() => _StatsPageState();
 }
 
-class _StatsPageState extends State<StatsPage> {
+class _StatsPageState extends State<StatsPage> with WidgetsBindingObserver {
   final DatabaseHelper _db = DatabaseHelper.instance;
 
   bool _loading = true;
@@ -44,7 +44,20 @@ class _StatsPageState extends State<StatsPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// 从后台回到前台时重新统计，避免跨天后仍显示前一天的结果。
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _load();
   }
 
   Future<void> _load() async {
@@ -68,28 +81,37 @@ class _StatsPageState extends State<StatsPage> {
             (int.tryParse(p[1]) ?? 0);
       }
 
-      // 今天只统计已到点（提醒时间不晚于当前时间）的计划；未到点的不计入应服/漏服。
-      final todayDueCount = schedules
-          .where((s) => toMin(s.timeText, s.timeSlot) <= nowMin)
-          .length;
-
+      // 今天只统计已到点（提醒时间不晚于当前时间）或已提前打卡的计划；
+      // 未到点且未打卡的计划不计入应服/漏服。
       final takenRecords = records
           .where((r) => r.status == 'taken' && recent.contains(r.planDate))
           .toList();
       final takenByDay = <String, int>{};
+      final takenSlotsToday = <String>{};
       for (final r in takenRecords) {
         takenByDay[r.planDate] = (takenByDay[r.planDate] ?? 0) + 1;
+        if (r.planDate == todayKey) {
+          takenSlotsToday.add('${r.medicineId}-${r.timeSlot}');
+        }
       }
+
+      // 今天：已到点的计划算应服；已经提前打卡的计划同样算应服，
+      // 否则在提醒时间之前打卡会出现“应服 0 次”导致整页显示空状态。
+      final todayExpected = schedules.where((s) {
+        final due = toMin(s.timeText, s.timeSlot) <= nowMin;
+        final taken = takenSlotsToday.contains('${s.medicineId}-${s.timeSlot}');
+        return due || taken;
+      }).length;
 
       int expected = 0;
       int taken = 0;
       takenByDay.forEach((day, cnt) {
         taken += cnt;
-        expected += day == todayKey ? todayDueCount : schedules.length;
+        expected += day == todayKey ? todayExpected : schedules.length;
       });
       // 今天即使还没打卡，已到点的计划也纳入应服统计。
       if (!takenByDay.containsKey(todayKey)) {
-        expected += todayDueCount;
+        expected += todayExpected;
       }
 
       final missed = math.max(0, expected - taken);
@@ -172,7 +194,7 @@ class _StatsPageState extends State<StatsPage> {
             ? const Center(child: CircularProgressIndicator())
             : _error
                 ? _buildErrorState()
-                : _expected <= 0
+                : _expected <= 0 && _taken <= 0
                     ? _buildEmptyState()
                     : ListView(
                         padding: const EdgeInsets.all(16),

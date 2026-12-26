@@ -30,11 +30,12 @@ class TodayPage extends StatefulWidget {
   State<TodayPage> createState() => _TodayPageState();
 }
 
-class _TodayPageState extends State<TodayPage> {
+class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
   final DatabaseHelper _db = DatabaseHelper.instance;
   List<_TodayItem> _items = [];
   bool _loading = true;
   bool _error = false;
+  String _loadedDate = '';
 
   String get _todayKey {
     final now = DateTime.now();
@@ -45,7 +46,22 @@ class _TodayPageState extends State<TodayPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// 回到前台时检查日期：跨天后重新加载，避免继续显示前一天的打卡状态。
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _todayKey != _loadedDate) {
+      _load();
+    }
   }
 
   Future<void> _load() async {
@@ -80,6 +96,7 @@ class _TodayPageState extends State<TodayPage> {
       if (mounted) {
         setState(() {
           _items = items;
+          _loadedDate = _todayKey;
           _loading = false;
           _error = false;
         });
